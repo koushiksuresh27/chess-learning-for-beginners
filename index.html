@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Chess Teacher: 10 Basics</title>
+  
+  <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+  <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+
+  <style>
+    body { background: #0f172a; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; display: flex; justify-content: center; padding: 20px; }
+    .wrapper { display: grid; grid-template-columns: 1fr 300px; gap: 20px; max-width: 900px; width: 100%; }
+    h1 { grid-column: 1 / -1; text-align: center; color: #facc15; margin-bottom: 10px; }
+
+    #boardWrapper { width: 100%; max-width: 450px; position: relative; margin: 0 auto; box-shadow: 0 10px 20px rgba(0,0,0,0.5); }
+    #board { width: 100%; }
+
+    .square-overlay { position: absolute; width: 12.5%; height: 12.5%; z-index: 50; pointer-events: none; opacity: 0; }
+    .heat-safe { background-color: rgba(34, 197, 94, 0.5); }
+    .heat-danger { background-color: rgba(239, 68, 68, 0.5); }
+    .heat-tension { background-color: rgba(234, 179, 8, 0.5); }
+
+    .panel { background: #1e293b; padding: 15px; border-radius: 8px; height: fit-content; }
+    .status-box { background: #0f172a; border-left: 4px solid #3b82f6; padding: 10px; margin-bottom: 15px; }
+    .status-text { font-weight: bold; font-size: 14px; margin-top: 5px; }
+
+    select, button { width: 100%; padding: 10px; margin-bottom: 8px; border-radius: 4px; border: none; cursor: pointer; font-weight: bold; color: white; }
+    select { background: #334155; }
+    button { background: #3b82f6; transition: 0.2s; }
+    button:hover { filter: brightness(1.1); }
+    
+    #heatmapBtn { background: #475569; }
+    #heatmapBtn.active { background: #22c55e; border: 2px solid white; }
+    #aiBtn { background: #e11d48; } 
+    #puzzleBtn { background: #9333ea; }
+
+    .legend { font-size: 12px; margin-top: 20px; color: #cbd5e1; }
+    .dot { height: 8px; width: 8px; display: inline-block; border-radius: 50%; margin-right: 5px; }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <h1>Chess Teacher: 10 Essential Tactics</h1>
+
+    <div class="left-col">
+        <div id="boardWrapper">
+            <div id="board"></div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="status-box">
+            <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase;">Game Status</div>
+            <div id="status" class="status-text">White to move</div>
+            <div id="lastMove" style="font-size: 12px; color: #aaa; margin-top: 4px;">...</div>
+        </div>
+
+        <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase; margin-bottom:5px;">Game Modes</div>
+        <select id="openingSelect">
+            <option value="">-- Free Play --</option>
+            <option value="ruy_lopez">Ruy Lopez (e4)</option>
+            <option value="italian">Italian Game (e4)</option>
+            <option value="sicilian">Sicilian Defense (e4 response)</option>
+            <option value="queens_gambit">Queen's Gambit (d4)</option>
+            <option value="french_defense">French Defense (e4 response)</option>
+        </select>
+
+        <button id="aiBtn">🤖 Play vs Computer</button>
+        <button id="heatmapBtn">Toggle Heatmap</button>
+        <button id="puzzleBtn">🧩 Start 10 Puzzles</button>
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button id="resetBtn">Reset</button>
+            <button id="undoBtn">Undo</button>
+        </div>
+        <button id="flipBtn" style="margin-top: 8px; background: #0f172a; border: 1px solid #334155;">Flip Board</button>
+
+        <div class="legend">
+            <div><span class="dot" style="background:#22c55e"></span>Safe</div>
+            <div><span class="dot" style="background:#ef4444"></span>Danger</div>
+        </div>
+    </div>
+</div>
+
+<script>
+$(document).ready(function() {
+    var game = new Chess();
+    var board = null;
+    var isHeatmapOn = false;
+    var currentMode = 'free'; 
+    var currentOpening = '';
+    var moveIndex = 0;
+    var currentPuzzleIndex = 0;
+
+    
+    var puzzles = [
+        { fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', desc: '1/10: Find Checkmate (Queen)', solution: 'Qxf7#' },
+        { fen: '6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1', desc: '2/10: Back Rank Mate (Rook)', solution: 'Re8#' },
+        { fen: '4k2r/pppppppp/8/8/8/8/PPPPPPPP/4K2R w Kk - 0 1', desc: '3/10: Perform Kingside Castling', solution: 'O-O' },
+        
+        
+        { 
+            fen: '8/8/8/K7/3Pp3/8/8/7k b - d3 0 1', 
+            desc: '4/10: En Passant. Capture the White Pawn!', 
+            solution: 'exd3'
+        },
+        { 
+            fen: '6k1/p4ppp/8/8/8/2B5/6Q1/6K1 w - - 0 1', 
+            desc: '4/10: The Battery. The Bishop supports the Queen for Mate!', 
+            solution: 'Qxg7#'
+        },
+        
+        { fen: '8/P7/8/8/8/8/8/k1K5 w - - 0 1', desc: '5/10: Promote Pawn to Queen', solution: 'a8=Q#' },
+        { fen: '6rk/6pp/8/6N1/8/8/8/7K w - - 0 1', desc: '6/10: Smothered Mate (Knight)', solution: 'Nf7#' },
+        { fen: '8/8/1q6/8/3N4/8/8/2K1k3 w - - 0 1', desc: '7/10: The Fork. Attack King and Queen.', solution: 'Nc2+' },
+        { fen: '4k3/8/8/4q3/8/8/8/4R1K1 w - - 0 1', desc: '8/10: The Pin. Win the Queen.', solution: 'Rxe5+' },
+        { fen: '3k4/7q/8/3B4/8/8/8/3R2K1 w - - 0 1', desc: '9/10: Discovered Check.', solution: 'Be4+' },
+        { fen: '7k/8/8/3r4/8/8/3R4/7K w - - 0 1', desc: '10/10: End Game. Capture the Rook.', solution: 'Rxd5' }
+    ];
+
+    var config = {
+        draggable: true,
+        position: 'start',
+        onDragStart: function(source, piece) {
+            if (game.game_over()) return false;
+            if (currentMode === 'ai' && game.turn() === 'b') return false; 
+            if ((game.turn() === 'w' && piece.search(/^b/) !== -1) ||
+                (game.turn() === 'b' && piece.search(/^w/) !== -1)) return false;
+            if (isHeatmapOn) $('.square-overlay').hide();
+        },
+        onDrop: function(source, target) {
+            
+            // --- AUTO-CORRECT LOGIC FOR EN PASSANT ---
+            // If user drags onto the pawn (d4) instead of the empty square (d3)
+            if (currentMode === 'puzzle' && currentPuzzleIndex === 3) {
+                if (source === 'e4' && target === 'd4') {
+                    target = 'd3'; // Magic fix: Redirect to the correct square
+                }
+            }
+
+            var move = game.move({ from: source, to: target, promotion: 'q' });
+            if (move === null) return 'snapback';
+
+            if (currentMode === 'training') handleTraining(move);
+            else if (currentMode === 'puzzle') handlePuzzle(move);
+            else if (currentMode === 'ai') handleAI(move);
+            else $('#lastMove').text(move.san);
+            
+            updateStatus();
+        },
+        onSnapEnd: function() {
+            board.position(game.fen());
+            if (isHeatmapOn) { updateHeatmap(); $('.square-overlay').show(); }
+        },
+        pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
+    };
+    board = Chessboard('board', config);
+
+    
+    function loadPuzzle(index) {
+        if (index >= puzzles.length) {
+            $('#lastMove').html("🏆 <span style='color:#facc15'>ALL 10 PUZZLES SOLVED!</span>");
+            currentMode = 'free';
+            return;
+        }
+        currentPuzzleIndex = index;
+        var p = puzzles[currentPuzzleIndex];
+        
+        game.load(p.fen);
+        board.position(p.fen);
+        
+        // Auto-Orientation
+        if (game.turn() === 'b') board.orientation('black');
+        else board.orientation('white');
+
+        currentMode = 'puzzle';
+        updateStatus();
+        if(isHeatmapOn) updateHeatmap();
+        $('#lastMove').html("<b>" + p.desc + "</b>");
+    }
+
+    function handlePuzzle(move) {
+        var p = puzzles[currentPuzzleIndex];
+        var solved = false;
+
+        if (p.solution) {
+            if (move.san === p.solution) solved = true;
+        } else if (game.in_checkmate()) {
+            solved = true;
+        }
+
+        if (solved) {
+            $('#lastMove').html("✅ <span style='color:#4ade80'>Correct! Next...</span>");
+            setTimeout(function() {
+                loadPuzzle(currentPuzzleIndex + 1);
+            }, 1500);
+        } else {
+            game.undo();
+            $('#lastMove').html("❌ <span style='color:#ef4444'>Incorrect. Try again!</span>");
+            return 'snapback';
+        }
+    }
+
+    
+    var openings = { 
+        "ruy_lopez": ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"], 
+        "italian": ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"], 
+        "sicilian": ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6"],
+        "queens_gambit": ["d4", "d5", "c4", "e6", "Nc3", "Nf6"], 
+        "french_defense": ["e4", "e6", "d4", "d5", "Nc3", "Nf6"] 
+    };
+
+    function handleTraining(move) {
+        if (!openings[currentOpening][moveIndex]) {
+             $('#lastMove').text("Opening Complete! Continue freely.");
+             currentMode = 'free';
+             return;
+        }
+        var expected = openings[currentOpening][moveIndex];
+        if (move.san === expected) {
+            $('#lastMove').html("<span style='color:#4ade80'>Correct!</span>");
+            moveIndex++;
+            if (moveIndex < openings[currentOpening].length) {
+                setTimeout(function() { 
+                    game.move(openings[currentOpening][moveIndex]); 
+                    board.position(game.fen()); 
+                    moveIndex++; 
+                    updateStatus(); 
+                    if(isHeatmapOn) updateHeatmap(); 
+                    if (moveIndex >= openings[currentOpening].length) {
+                        $('#lastMove').text("Opening Complete!");
+                        currentMode = 'free';
+                    }
+                }, 500);
+            } else { 
+                $('#lastMove').text("Opening Complete!"); 
+                currentMode = 'free'; 
+            }
+        } else { 
+            game.undo(); 
+            $('#lastMove').html("<span style='color:#ef4444'>Wrong! Try " + expected + "</span>"); 
+            return 'snapback'; 
+        }
+    }
+
+    
+    function handleAI(playerMove) {
+        $('#lastMove').text("You: " + playerMove.san);
+        window.setTimeout(function() {
+            if (game.game_over()) return;
+            var possibleMoves = game.moves({ verbose: true });
+            var bestMove = null; var bestValue = -9999;
+            for (var i = 0; i < possibleMoves.length; i++) {
+                var move = possibleMoves[i]; var moveValue = 0;
+                if (move.captured) {
+                    if (move.captured === 'q') moveValue += 90; else if (move.captured === 'r') moveValue += 50; else if (move.captured === 'b') moveValue += 30; else if (move.captured === 'n') moveValue += 30; else moveValue += 10;
+                }
+                if (move.to === 'd4' || move.to === 'd5' || move.to === 'e4' || move.to === 'e5') moveValue += 5;
+                if (move.promotion) moveValue += 100;
+                game.move(move.san); 
+                if (game.in_checkmate()) moveValue += 10000;
+                game.undo(); 
+                moveValue += Math.random() * 2; 
+                if (moveValue > bestValue) { bestValue = moveValue; bestMove = move; }
+            }
+            game.move(bestMove.san); board.position(game.fen());
+            $('#lastMove').text("Computer: " + bestMove.san);
+            updateStatus(); if(isHeatmapOn) updateHeatmap();
+        }, 500);
+    }
+
+    
+    var files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    var ranks = ['8', '7', '6', '5', '4', '3', '2', '1'];
+    var $wrapper = $('#boardWrapper');
+    for (var r = 0; r < 8; r++) { for (var f = 0; f < 8; f++) { var sq = files[f] + ranks[r]; var $div = $('<div>').addClass('square-overlay').attr('id', 'heat-' + sq).css({ left: (f * 12.5) + '%', top: (r * 12.5) + '%' }); $wrapper.append($div); } }
+    function updateHeatmap() {
+        $('.square-overlay').removeClass('heat-safe heat-danger heat-tension');
+        var wAttacks = getAttacks('w'); var bAttacks = getAttacks('b');
+        files.forEach(function(f) { ranks.forEach(function(r) { var sq = f + r; var w = wAttacks[sq] || 0; var b = bAttacks[sq] || 0; var $ov = $('#heat-' + sq); if (w > 0 && b > 0) $ov.addClass('heat-tension'); else if (w > 0) $ov.addClass('heat-safe'); else if (b > 0) $ov.addClass('heat-danger'); }); });
+    }
+    function getAttacks(color) {
+        var attacks = {}; var boardArr = game.board();
+        for (var r=0; r<8; r++) { for (var c=0; c<8; c++) { var piece = boardArr[r][c]; if (piece && piece.color === color) { if (piece.type === 'p') { var dir = (color === 'w') ? -1 : 1; var capCols = [c - 1, c + 1]; capCols.forEach(function(tc) { var tr = r + dir; if (tr >= 0 && tr < 8 && tc >= 0 && tc < 8) { var sq = files[tc] + ranks[tr]; if (!attacks[sq]) attacks[sq] = 0; attacks[sq]++; } }); } else { var sq = files[c] + ranks[r]; var moves = game.moves({ square: sq, verbose: true }); moves.forEach(function(m) { if (!attacks[m.to]) attacks[m.to] = 0; attacks[m.to]++; }); } } } } return attacks;
+    }
+
+    
+    $('#heatmapBtn').on('click', function() { isHeatmapOn = !isHeatmapOn; $(this).toggleClass('active'); if (isHeatmapOn) { updateHeatmap(); $('.square-overlay').show().css('opacity', 1); } else { $('.square-overlay').hide(); } });
+    $('#openingSelect').on('change', function() { var val = $(this).val(); if (val) { game.reset(); board.start(); currentMode = 'training'; currentOpening = val; moveIndex = 0; updateStatus(); if(isHeatmapOn) updateHeatmap(); $('#lastMove').text("Mode: " + val); } else { currentMode = 'free'; } });
+    
+    
+    $('#puzzleBtn').on('click', function() { 
+        loadPuzzle(0);
+    });
+
+    $('#aiBtn').on('click', function() { game.reset(); board.start(); currentMode = 'ai'; updateStatus(); $('#lastMove').text("You are White vs Computer"); });
+    $('#resetBtn').on('click', function() { game.reset(); board.start(); currentMode='free'; updateStatus(); if(isHeatmapOn) updateHeatmap(); });
+    $('#flipBtn').on('click', function() { board.flip(); });
+    $('#undoBtn').on('click', function() { game.undo(); board.position(game.fen()); updateStatus(); if(isHeatmapOn) updateHeatmap(); });
+    function updateStatus() { var status = ''; var moveColor = game.turn() === 'w' ? 'White' : 'Black'; if (game.in_checkmate()) status = 'Checkmate! ' + moveColor + ' loses.'; else if (game.in_check()) status = moveColor + ' is in CHECK!'; else status = moveColor + ' to move'; $('#status').text(status); }
+    updateStatus();
+});
+</script>
+</body>
+</html>
